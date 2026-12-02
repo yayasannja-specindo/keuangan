@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+:root{--ink:#10231c;--mut:#5f6f68;--bg:#eef2f0;--card:#fff;--line:#d5ddd9;--g:#0f5132;--g2:#1f7a50;--in:#1a7f4b;--out:#b3261e;--amb:#b26a00;--ambbg:#fff3dc}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;padding-bottom:72px}
+button,input,select,textarea{font:inherit;color:inherit}
+header{background:var(--g);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+header b{font-size:17px}header span{font-size:13px;opacity:.8}
+main{max-width:880px;margin:0 auto;padding:14px}
+.saldo{background:var(--g);color:#fff;border-radius:10px;padding:18px 18px 16px;margin-bottom:12px}
+.saldo small{opacity:.8;font-size:13px}
+.saldo .big{font-size:34px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.box small{color:var(--mut);font-size:13px;display:block}
+.box b{font-size:19px;font-variant-numeric:tabular-nums}
+.in{color:var(--in)}.out{color:var(--out)}
+.two{display:grid;grid-template-columns:1.4fr 1fr;gap:10px}
+@media(max-width:640px){.two{grid-template-columns:1fr}.saldo .big{font-size:28px}}
+h3{margin:2px 0 10px;font-size:15px}
+.bar{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+input,select,textarea{width:100%;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 11px}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--g2);outline-offset:1px}
+label{display:block;margin:12px 0 4px;font-size:13px;color:var(--mut)}
+.item{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--in);border-radius:8px;padding:10px 12px;margin-bottom:8px;display:flex;justify-content:space-between;gap:10px}
+.item.k{border-left-color:var(--out)}
+.item .n{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.item p{margin:0}.item .m{color:var(--mut);font-size:13px}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;background:var(--ambbg);color:var(--amb);margin-left:6px}
+.tag.x{background:#eee;color:#666}.tag.r{background:#fde7e5;color:var(--out)}
+.btn{border:0;border-radius:8px;padding:10px 16px;background:var(--g);color:#fff;font-weight:600;cursor:pointer}
+.btn.s{padding:5px 11px;font-size:13px}.btn.o{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.btn.d{background:var(--out)}.btn:disabled{opacity:.5}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{padding:10px;border:1px solid var(--line);background:#fff;border-radius:8px;cursor:pointer;font-weight:600}
+.seg button.on.i{background:var(--in);color:#fff;border-color:var(--in)}
+.seg button.on.k{background:var(--out);color:#fff;border-color:var(--out)}
+.note{background:var(--ambbg);color:var(--amb);padding:8px 11px;border-radius:8px;font-size:13px;margin-top:10px}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center}
+nav button{flex:1;max-width:200px;border:0;background:none;padding:14px 6px;cursor:pointer;color:var(--mut);font-weight:600;border-top:3px solid transparent}
+nav button.on{color:var(--g);border-top-color:var(--g)}
+.empty{text-align:center;color:var(--mut);padding:28px 10px}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;display:none;max-width:90%}
+a{color:var(--g2)}
+</style>
+</head>
+<body>
+<header><b>Keuangan Darussalam</b><span id="who"></span></header>
+<main id="v"><div class="empty">Memuat data...</div></main>
+<nav id="nav"></nav>
+<div id="toast"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+let D, tab = 'dash', charts = [], jenis = 'Pemasukan', f = {q: '', j: ''};
+let per = new Date().toLocaleDateString('sv-SE').slice(0, 7);
+const $ = s => document.querySelector(s);
+const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sum = a => a.reduce((s, t) => s + t.nominal, 0);
+const ok = () => D.trx.filter(t => t.status === 'Disetujui');
+const pend = () => D.trx.filter(t => t.status === 'Menunggu');
+const canInput = () => ['admin', 'bendahara'].includes(D.user.peran);
+const canApprove = () => ['admin', 'ketua'].includes(D.user.peran);
+const bulan = m => new Date(m + '-01T00:00:00').toLocaleDateString('id-ID', {month: 'long', year: 'numeric'});
+
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500); }
+function gagal(e) { toast(e.message || 'Terjadi kesalahan'); document.querySelectorAll('button:disabled').forEach(b => b.disabled = false); }
+function load(cb) {
+  google.script.run.withSuccessHandler(d => { D = d; render(); if (cb) cb(); })
+    .withFailureHandler(e => { $('#v').innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }).getData();
+}
+function go(t) { tab = t; render(); }
+
+function render() {
+  charts.forEach(c => c.destroy()); charts = [];
+  $('#who').textContent = D.user.nama + ', ' + D.user.peran;
+  const tabs = [['dash', 'Ringkasan'], ['trx', 'Transaksi']];
+  if (canInput()) tabs.push(['in', 'Catat']);
+  if (canApprove()) tabs.push(['ap', 'Persetujuan' + (pend().length ? ' (' + pend().length + ')' : '')]);
+  $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" onclick="go('${k}')">${l}</button>`).join('');
+  ({dash: vDash, trx: vTrx, in: vIn, ap: vAp})[tab]();
+}
+
+function vDash() {
+  const A = ok(), tm = t => t.tanggal.startsWith(per);
+  const masuk = sum(A.filter(t => t.jenis === 'Pemasukan')), keluar = sum(A.filter(t => t.jenis === 'Pengeluaran'));
+  const pm = sum(A.filter(t => t.jenis === 'Pemasukan' && tm(t))), pk = sum(A.filter(t => t.jenis === 'Pengeluaran' && tm(t)));
+  const ms = [...new Set(D.trx.map(t => t.tanggal.slice(0, 7)).concat(per))].sort().reverse();
+  $('#v').innerHTML = `
+  <div class="saldo"><small>Saldo kas saat ini</small><div class="big">${rp(masuk - keluar)}</div>
+  <small>Total masuk ${rp(masuk)}, total keluar ${rp(keluar)}</small></div>
+  <div class="bar"><select id="per" onchange="per=this.value;render()">${ms.map(m => `<option value="${m}" ${m === per ? 'selected' : ''}>${bulan(m)}</option>`).join('')}</select></div>
+  <div class="row">
+    <div class="box"><small>Pemasukan bulan ini</small><b class="in">${rp(pm)}</b></div>
+    <div class="box"><small>Pengeluaran bulan ini</small><b class="out">${rp(pk)}</b></div>
+    <div class="box"><small>Selisih bulan ini</small><b>${rp(pm - pk)}</b></div>
+    <div class="box"><small>Menunggu persetujuan</small><b>${pend().length}</b></div>
+  </div>
+  <div class="two">
+    <div class="box"><h3>Enam bulan terakhir</h3><canvas id="c1" height="170"></canvas></div>
+    <div class="box"><h3>Pengeluaran per kategori</h3><canvas id="c2" height="170"></canvas><div id="e2" class="empty" style="display:none">Belum ada pengeluaran di bulan ini.</div></div>
+  </div>`;
+  if (!window.Chart) return;
+  const six = ms.slice(0, 6).reverse();
+  charts.push(new Chart($('#c1'), {type: 'bar', data: {labels: six.map(m => bulan(m).split(' ')[0].slice(0, 3)), datasets: [
+    {label: 'Masuk', data: six.map(m => sum(A.filter(t => t.jenis === 'Pemasukan' && t.tanggal.startsWith(m)))), backgroundColor: '#1a7f4b'},
+    {label: 'Keluar', data: six.map(m => sum(A.filter(t => t.jenis === 'Pengeluaran' && t.tanggal.startsWith(m)))), backgroundColor: '#b3261e'}]},
+    options: {plugins: {legend: {position: 'bottom'}}, scales: {y: {ticks: {callback: v => v >= 1e6 ? v / 1e6 + ' jt' : v / 1e3 + ' rb'}}}}}));
+  const g = {};
+  A.filter(t => t.jenis === 'Pengeluaran' && tm(t)).forEach(t => g[t.kategori] = (g[t.kategori] || 0) + t.nominal);
+  if (!Object.keys(g).length) { $('#c2').style.display = 'none'; $('#e2').style.display = 'block'; return; }
+  charts.push(new Chart($('#c2'), {type: 'doughnut', data: {labels: Object.keys(g), datasets: [{data: Object.values(g),
+    backgroundColor: ['#0f5132', '#b26a00', '#2f6f9f', '#b3261e', '#6b5b95', '#5f6f68', '#8a9a2b', '#c0488a']}]},
+    options: {plugins: {legend: {position: 'bottom'}, tooltip: {callbacks: {label: c => c.label + ': ' + rp(c.raw)}}}}}));
+}
+
+function vTrx() {
+  $('#v').innerHTML = `<div class="bar">
+    <input id="q" placeholder="Cari uraian, pihak, kategori" value="${esc(f.q)}" oninput="f.q=this.value;list()" style="flex:2;min-width:160px">
+    <select onchange="f.j=this.value;list()" style="flex:1;min-width:120px"><option value="">Semua jenis</option>
+    <option ${f.j === 'Pemasukan' ? 'selected' : ''}>Pemasukan</option><option ${f.j === 'Pengeluaran' ? 'selected' : ''}>Pengeluaran</option></select></div>
+    <div id="list"></div>`;
+  list();
+}
+function list() {
+  const q = f.q.toLowerCase();
+  const a = D.trx.filter(t => (!f.j || t.jenis === f.j) && (!q || [t.uraian, t.pihak, t.kategori, t.pencatat].join(' ').toLowerCase().includes(q)));
+  $('#list').innerHTML = a.length ? a.slice(0, 150).map(t => `
+  <div class="item ${t.jenis === 'Pengeluaran' ? 'k' : ''}"><div>
+    <p><b>${esc(t.uraian)}</b>${t.status !== 'Disetujui' ? `<span class="tag ${t.status === 'Menunggu' ? '' : t.status === 'Ditolak' ? 'r' : 'x'}">${t.status}</span>` : ''}</p>
+    <p class="m">${t.tanggal}, ${esc(t.kategori)}${t.pihak ? ', ' + esc(t.pihak) : ''}, ${esc(t.metode)}</p>
+    <p class="m">Dicatat ${esc(t.pencatat)} ${t.bukti ? `<a href="${esc(t.bukti)}" target="_blank">Lihat bukti</a>` : ''}
+    ${canInput() && t.status !== 'Dibatalkan' && t.status !== 'Ditolak' ? `<a href="#" onclick="batal('${t.id}');return false" style="color:var(--out)">Batalkan</a>` : ''}</p></div>
+    <div class="n ${t.jenis === 'Pemasukan' ? 'in' : 'out'}" style="${t.status === 'Dibatalkan' || t.status === 'Ditolak' ? 'text-decoration:line-through;opacity:.5' : ''}">${t.jenis === 'Pemasukan' ? '+' : '-'}${rp(t.nominal)}</div></div>`).join('')
+    : '<div class="empty">Tidak ada transaksi yang cocok.</div>';
+}
+function batal(id) {
+  const a = prompt('Alasan pembatalan (wajib diisi):');
+  if (!a) return;
+  google.script.run.withSuccessHandler(() => { toast('Transaksi dibatalkan'); load(); }).withFailureHandler(gagal).ubahStatus(id, 'batal', a);
+}
+
+function vIn() {
+  $('#v').innerHTML = `<div class="box">
+  <div class="seg"><button class="i ${jenis === 'Pemasukan' ? 'on' : ''}" onclick="jenis='Pemasukan';vIn()">Pemasukan</button>
+  <button class="k ${jenis === 'Pengeluaran' ? 'on' : ''}" onclick="jenis='Pengeluaran';vIn()">Pengeluaran</button></div>
+  <label>Tanggal</label><input type="date" id="tg" value="${new Date().toLocaleDateString('sv-SE')}">
+  <label>Kategori</label><select id="kt">${D.kat[jenis].map(k => `<option>${esc(k)}</option>`).join('')}</select>
+  <label>${jenis === 'Pemasukan' ? 'Nama santri, wali, atau donatur' : 'Dibayarkan kepada'}</label><input id="ph" autocomplete="off">
+  <label>Uraian</label><textarea id="ur" rows="2" placeholder="Contoh: SPP November, kelas 3"></textarea>
+  <label>Nominal (Rp)</label><input id="nm" inputmode="numeric" placeholder="0" oninput="fmt(this)">
+  <label>Metode</label><select id="mt"><option>Tunai</option><option>Transfer</option></select>
+  <label>Foto bukti atau nota (opsional, maksimal 4 MB)</label><input type="file" id="fl" accept="image/*,application/pdf">
+  <div class="note" id="nt" style="display:none">Pengeluaran sebesar ini perlu disetujui ketua sebelum masuk ke saldo.</div>
+  <p><button class="btn" id="sv" onclick="kirim()">Simpan transaksi</button></p></div>`;
+}
+function fmt(el) {
+  const n = el.value.replace(/\D/g, ''); el.value = n ? Number(n).toLocaleString('id-ID') : '';
+  $('#nt').style.display = (jenis === 'Pengeluaran' && Number(n) >= D.batas) ? 'block' : 'none';
+}
+function kirim() {
+  const nominal = Number($('#nm').value.replace(/\D/g, ''));
+  if (!nominal) return toast('Isi nominal terlebih dahulu');
+  if (!$('#ur').value.trim()) return toast('Isi uraian terlebih dahulu');
+  if (!confirm(jenis + ' ' + rp(nominal) + ', simpan sekarang?')) return;
+  const kirimKe = file => {
+    $('#sv').disabled = true; $('#sv').textContent = 'Menyimpan...';
+    google.script.run.withSuccessHandler(r => {
+      toast(r.status === 'Menunggu' ? 'Tersimpan, menunggu persetujuan ketua' : 'Transaksi tersimpan');
+      tab = 'trx'; load();
+    }).withFailureHandler(e => { gagal(e); $('#sv').textContent = 'Simpan transaksi'; })
+    .simpan({jenis, tanggal: $('#tg').value, kategori: $('#kt').value, pihak: $('#ph').value, uraian: $('#ur').value, nominal, metode: $('#mt').value, file});
+  };
+  const fl = $('#fl').files[0];
+  if (!fl) return kirimKe(null);
+  if (fl.size > 4 * 1048576) return toast('Ukuran bukti melebihi 4 MB');
+  const r = new FileReader();
+  r.onload = () => kirimKe({name: fl.name, type: fl.type, data: r.result.split(',')[1]});
+  r.readAsDataURL(fl);
+}
+
+function vAp() {
+  const a = pend();
+  $('#v').innerHTML = a.length ? a.map(t => `<div class="item k"><div>
+    <p><b>${esc(t.uraian)}</b></p><p class="m">${t.tanggal}, ${esc(t.kategori)}, ${esc(t.pihak)}, dicatat ${esc(t.pencatat)}</p>
+    ${t.bukti ? `<p class="m"><a href="${esc(t.bukti)}" target="_blank">Lihat bukti</a></p>` : ''}
+    <p style="margin-top:8px"><button class="btn s" onclick="aksi('${t.id}','setujui')">Setujui</button>
+    <button class="btn s d" onclick="aksi('${t.id}','tolak')">Tolak</button></p></div>
+    <div class="n out">${rp(t.nominal)}</div></div>`).join('') : '<div class="empty">Tidak ada pengeluaran yang menunggu persetujuan.</div>';
+}
+function aksi(id, a) {
+  google.script.run.withSuccessHandler(() => { toast(a === 'setujui' ? 'Pengeluaran disetujui' : 'Pengeluaran ditolak'); load(); }).withFailureHandler(gagal).ubahStatus(id, a, '');
+}
+load();
+</script>
+</body>
+</html>
